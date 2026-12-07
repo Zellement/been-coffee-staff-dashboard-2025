@@ -33,12 +33,44 @@
                     <u-badge variant="outline" size="sm" icon="i-bx-user">
                         {{ item.fields.people }}
                     </u-badge>
+                    <u-badge
+                        v-if="isAfternoonTea"
+                        color="primary"
+                        variant="solid"
+                        size="sm"
+                        icon="i-bx-coffee"
+                    >
+                        Afternoon Tea
+                    </u-badge>
+                    <u-badge
+                        v-if="isAfternoonTea && item.fields.hasGiftCard"
+                        color="primary"
+                        variant="outline"
+                        size="sm"
+                        icon="i-bx-gift"
+                    >
+                        Gift card
+                    </u-badge>
                 </div>
             </div>
         </u-card>
         <template #body>
             <div class="flex flex-col items-start">
                 <div class="grid w-full grid-cols-2 gap-2 text-center">
+                    <u-card variant="outline" class="flex flex-1 flex-col">
+                        <p class="uc-text">Booking type:</p>
+                        <div class="font-semibold">{{ bookingType }}</div>
+                    </u-card>
+                    <u-card
+                        v-if="isAfternoonTea"
+                        variant="outline"
+                        class="flex flex-1 flex-col"
+                    >
+                        <p class="uc-text">Gift card:</p>
+                        <div class="font-semibold">
+                            {{ item.fields.hasGiftCard ? 'Yes' : 'No' }}
+                        </div>
+                    </u-card>
                     <u-card variant="outline" class="flex flex-1 flex-col">
                         <p class="uc-text">Name:</p>
                         <div class="font-semibold">{{ item.fields.name }}</div>
@@ -101,7 +133,16 @@ interface Props {
 const open: Ref<boolean> = ref(false)
 const loading: Ref<boolean> = ref(false)
 
-defineProps<Props>()
+const props = defineProps<Props>()
+
+// Bookings made before booking types existed have no value, and were all tables
+const bookingType: ComputedRef<string> = computed(
+    (): string => props.item.fields.bookingType ?? 'Table'
+)
+
+const isAfternoonTea: ComputedRef<boolean> = computed(
+    (): boolean => bookingType.value === 'Been & Brewed Afternoon Tea'
+)
 
 const { extractHourAndMinute, fullDateConverter, inXDays } = useDateUtils()
 
