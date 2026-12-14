@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { serverSupabaseClient } from '#supabase/server'
+import { getPayPeriodStartFrom } from '#shared/utils/payPeriod'
 
 /**
  * Task completions live in Supabase (`task_completions`) rather than on the
@@ -15,9 +16,13 @@ import { serverSupabaseClient } from '#supabase/server'
 
 const COMPLETABLE_CONTENT_TYPES = ['taskInstance', 'setDayTask', 'singleTask']
 
-// The leaderboard shows the current pay period only, which starts at most
-// around six weeks back, so older minutes are never needed
-const LEADERBOARD_LOOKBACK_DAYS = 62
+// The server runs in UTC but pay periods start at UK midnight, which is an
+// hour earlier in summer. A day's margin covers that; the app then filters
+// to the exact period start
+const PERIOD_START_MARGIN_MS = 24 * 60 * 60 * 1000
+
+// Supabase's default cap on rows returned by one request
+const SUPABASE_PAGE_SIZE = 1000
 
 type LatestCompletion = {
     entry_id: string
@@ -120,22 +125,37 @@ async function applyLeaderboardMinutes(
         .filter((id): id is string => !!id)
     if (!ids.length) return data
 
+    // The leaderboard shows the current pay period only
+    const { periodStart } = getPayPeriodStartFrom(new Date())
     const since = new Date(
-        Date.now() - LEADERBOARD_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
+        periodStart.getTime() - PERIOD_START_MARGIN_MS
     ).toISOString()
 
     const supabase = await serverSupabaseClient(event)
-    const { data: rows, error } = await supabase
-        .from('task_completions')
-        .select('employee_id, completed_at, task_name, minutes, location_id')
-        .in('employee_id', ids)
-        .gt('minutes', 0)
-        .gte('completed_at', since)
 
-    if (error) throw error
+    // Supabase returns at most 1000 rows per request, so page through them.
+    // Ordered by id so pages never overlap or skip rows
+    const rows: MinutesCompletion[] = []
+    for (let from = 0; ; from += SUPABASE_PAGE_SIZE) {
+        const { data: page, error } = await supabase
+            .from('task_completions')
+            .select(
+                'employee_id, completed_at, task_name, minutes, location_id'
+            )
+            .in('employee_id', ids)
+            .gt('minutes', 0)
+            .gte('completed_at', since)
+            .order('id', { ascending: true })
+            .range(from, from + SUPABASE_PAGE_SIZE - 1)
+
+        if (error) throw error
+
+        rows.push(...(page as MinutesCompletion[]))
+        if (page.length < SUPABASE_PAGE_SIZE) break
+    }
 
     const byEmployee = new Map<string, TaskWithMinutes[]>()
-    for (const row of rows as MinutesCompletion[]) {
+    for (const row of rows) {
         const tasks = byEmployee.get(row.employee_id) ?? []
         tasks.push({
             date: row.completed_at,
