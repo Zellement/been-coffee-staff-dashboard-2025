@@ -34,16 +34,16 @@
                         {{ item.fields.people }}
                     </u-badge>
                     <u-badge
-                        v-if="isAfternoonTea"
+                        v-if="isBeenAndBrewed"
                         color="primary"
                         variant="solid"
                         size="sm"
                         icon="i-bx-coffee"
                     >
-                        Afternoon Tea
+                        Been &amp; Brewed
                     </u-badge>
                     <u-badge
-                        v-if="isAfternoonTea && item.fields.hasGiftCard"
+                        v-if="isBeenAndBrewed && item.fields.hasGiftCard"
                         color="primary"
                         variant="outline"
                         size="sm"
@@ -62,7 +62,7 @@
                         <div class="font-semibold">{{ bookingType }}</div>
                     </u-card>
                     <u-card
-                        v-if="isAfternoonTea"
+                        v-if="isBeenAndBrewed"
                         variant="outline"
                         class="flex flex-1 flex-col"
                     >
@@ -140,8 +140,9 @@ const bookingType: ComputedRef<string> = computed(
     (): string => props.item.fields.bookingType ?? 'Table'
 )
 
-const isAfternoonTea: ComputedRef<boolean> = computed(
-    (): boolean => bookingType.value === 'Been & Brewed Afternoon Tea'
+// "Been & Brewed Afternoon Tea" was the label before the rename; older bookings still hold it
+const isBeenAndBrewed: ComputedRef<boolean> = computed((): boolean =>
+    bookingType.value.startsWith('Been & Brewed')
 )
 
 const { extractHourAndMinute, fullDateConverter, inXDays } = useDateUtils()
