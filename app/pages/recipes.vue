@@ -1,168 +1,120 @@
 <template>
     <div class="page p-default gap-4">
-        <div class="mb-2 flex items-center gap-4">
+        <div class="mb-2 flex flex-wrap items-center gap-4">
             <h1 class="uc-text">Recipes</h1>
             <u-select
                 v-model="selectedCategory"
                 label="Filter by category"
                 :items="categoryOptions"
-                class="w-full max-w-40"
+                class="w-full max-w-48"
+            />
+            <u-input
+                v-model="search"
+                type="search"
+                icon="i-bx-search"
+                placeholder="Search recipes"
+                aria-label="Search recipes by title"
+                class="w-full sm:max-w-64"
             />
         </div>
 
         <!-- Cross-fade the whole grid when the category changes -->
         <Transition name="fade-scale" mode="out-in">
             <!-- Use the category as a key to trigger the transition -->
-            <div :key="selectedCategory ?? 'all'">
-                <!-- Loading skeleton (masonry-like) -->
-                <div
-                    v-if="loading"
-                    class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"
-                >
+            <div :key="selectedCategory ?? 'all'" :class="gridClass">
+                <template v-if="loading">
                     <div
                         v-for="n in 8"
                         :key="n"
-                        class="h-[220px] w-full animate-pulse rounded-xl bg-gray-200 dark:bg-navy-600"
+                        class="aspect-[4/5] w-full animate-pulse rounded-xl bg-gray-200 dark:bg-navy-600"
                     />
-                </div>
+                </template>
 
-                <!-- Real grid -->
-                <masonry-wall
-                    v-else
-                    v-slot="{ item }"
-                    :items="recipes || []"
-                    :column-width="200"
-                    :gap="16"
-                >
-                    <u-card
+                <template v-else>
+                    <button
+                        v-for="item in filteredRecipes"
                         :key="item.sys.id"
-                        :ui="{ body: 'w-full' }"
-                        class="card-enter flex w-full"
+                        type="button"
+                        class="card-enter group flex flex-col overflow-hidden rounded-xl bg-default text-left ring ring-default transition-shadow hover:shadow-lg"
+                        @click="openSlug = item.fields.slug"
                     >
-                        <u-drawer
-                            :open="openSlug === item.fields.slug"
-                            :title="item.fields.title"
-                            :description="item.fields.subtitle ?? ''"
-                            direction="left"
-                            class="w-full"
-                            @update:open="
-                                (v) => handleDrawerToggle(v, item.fields.slug)
-                            "
+                        <div
+                            class="aspect-[4/5] w-full overflow-hidden bg-gray-200 dark:bg-navy-500"
                         >
-                            <button
-                                class="flex h-full w-full flex-col items-start gap-2"
+                            <img
+                                v-if="isMedia(item, 'image/')"
+                                class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                loading="lazy"
+                                :src="`${item.fields.media?.fields?.file?.url}?w=600&h=750&fit=fill&f=center&fm=webp`"
+                                :alt="item.fields.title"
+                            />
+                            <video
+                                v-else-if="isMedia(item, 'video/')"
+                                class="h-full w-full object-cover"
+                                muted
+                                playsinline
+                                preload="metadata"
+                                :src="`${item.fields.media?.fields?.file?.url}#t=0.1`"
+                            />
+                        </div>
+                        <div class="flex flex-col gap-1 p-3">
+                            <p
+                                v-if="item.fields.category?.fields?.title"
+                                class="uc-text uc-text--2xs text-muted"
                             >
-                                <img
-                                    v-if="
-                                        item.fields.media?.fields?.file?.url &&
-                                        item.fields.media?.fields?.file?.contentType?.startsWith(
-                                            'image/'
-                                        )
-                                    "
-                                    class="w-full"
-                                    :src="`${item.fields.media?.fields?.file?.url}?w=300&fit=fill&f=center&fm=webp`"
-                                    :alt="item.fields.name"
-                                />
-                                <video
-                                    v-else-if="
-                                        item.fields.media?.fields?.file?.url &&
-                                        item.fields.media?.fields?.file?.contentType?.startsWith(
-                                            'video/'
-                                        )
-                                    "
-                                    :src="item.fields.media?.fields?.file?.url"
-                                />
-                                <div
-                                    v-else
-                                    class="h-[200px] w-[300px] bg-gray-200 dark:bg-navy-500"
-                                />
-                                <div class="flex flex-col items-start">
-                                    <h2 class="uc-text">
-                                        {{ item.fields.title }} ({{
-                                            item.fields.yearIntroduced
-                                        }})
-                                    </h2>
-                                    <p v-if="item.fields.subtitle">
-                                        {{ item.fields.subtitle }}
-                                    </p>
-                                </div>
-                            </button>
-
-                            <template #body>
-                                <div class="flex flex-col gap-8">
-                                    <img
-                                        v-if="
-                                            item.fields.media?.fields?.file
-                                                ?.url &&
-                                            item.fields.media?.fields?.file?.contentType?.startsWith(
-                                                'image/'
-                                            )
-                                        "
-                                        class="block h-full max-h-[40dvh] w-auto self-start"
-                                        :src="`${item.fields.media?.fields?.file?.url}?w=300&fit=fill&f=center&fm=webp`"
-                                        :alt="item.fields.name"
-                                    />
-                                    <video
-                                        v-else-if="
-                                            item.fields.media?.fields?.file
-                                                ?.url &&
-                                            item.fields.media?.fields?.file?.contentType?.startsWith(
-                                                'video/'
-                                            )
-                                        "
-                                        class="h-full max-h-[85dvh] w-full"
-                                        controls
-                                        :src="
-                                            item.fields.media?.fields?.file?.url
-                                        "
-                                    />
-                                    <div
-                                        v-if="item.fields.ingredients?.length"
-                                        class="flex flex-col gap-2"
-                                    >
-                                        <h2 class="uc-text">Ingredients</h2>
-                                        <div>
-                                            <div
-                                                v-for="ingredient in item.fields
-                                                    .ingredients"
-                                                :key="ingredient.value"
-                                                class="flex gap-2"
-                                            >
-                                                <p class="font-bold">
-                                                    {{ ingredient.key }}
-                                                </p>
-                                                <p>{{ ingredient.value }}</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div
-                                        v-if="item.fields.instructions"
-                                        class="flex flex-col gap-2"
-                                    >
-                                        <h2 class="uc-text">Instructions</h2>
-                                        <div>
-                                            <rich-text
-                                                class="prose-sm prose-stone"
-                                                :content="
-                                                    item.fields.instructions
-                                                "
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-                        </u-drawer>
-                    </u-card>
-                </masonry-wall>
+                                {{ item.fields.category.fields.title }}
+                            </p>
+                            <h2 class="leading-snug font-semibold">
+                                {{ item.fields.title }}
+                            </h2>
+                            <p
+                                v-if="item.fields.subtitle"
+                                class="line-clamp-2 text-xs text-muted"
+                            >
+                                {{ item.fields.subtitle }}
+                            </p>
+                        </div>
+                    </button>
+                    <p
+                        v-if="!filteredRecipes.length"
+                        class="col-span-full py-8 text-center text-muted"
+                    >
+                        No recipes match “{{ search.trim() }}”.
+                    </p>
+                </template>
             </div>
         </Transition>
+
+        <!-- Desktop: wide two-column modal -->
+        <u-modal
+            v-if="isDesktop"
+            v-model:open="detailOpen"
+            :title="openRecipe?.fields.title"
+            :description="openRecipe?.fields.subtitle ?? undefined"
+            :ui="{ content: 'max-w-5xl', body: 'sm:p-8' }"
+        >
+            <template #body>
+                <recipe-detail v-if="openRecipe" :recipe="openRecipe" />
+            </template>
+        </u-modal>
+
+        <!-- Mobile and tablet: drawer, as before -->
+        <u-drawer
+            v-else
+            v-model:open="detailOpen"
+            :title="openRecipe?.fields.title"
+            :description="openRecipe?.fields.subtitle ?? ''"
+            direction="left"
+        >
+            <template #body>
+                <recipe-detail v-if="openRecipe" :recipe="openRecipe" />
+            </template>
+        </u-drawer>
     </div>
 </template>
 
 <script setup lang="ts">
 import type { SelectItem } from '@nuxt/ui'
-// If you have global types declared, these imports may be unnecessary:
-// import type { TypeRecipe, TypeRecipeCategory } from '~/types/contentful'
 
 const route = useRoute()
 const router = useRouter()
@@ -219,18 +171,45 @@ const recipes: ComputedRef<TypeRecipe[] | null> = computed(
     () => data.value?.items ?? null
 )
 
-/** Drawer <-> URL sync (use slug; query param ?r=slug) */
+/** Simple case-insensitive title search, applied on top of the category */
+const search = ref<string>('')
+
+const filteredRecipes = computed((): TypeRecipe[] => {
+    const term = search.value.trim().toLowerCase()
+    const list = recipes.value ?? []
+    if (!term) return list
+    return list.filter((recipe: TypeRecipe): boolean =>
+        recipe.fields.title.toLowerCase().includes(term)
+    )
+})
+
+const gridClass =
+    'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8'
+
+function isMedia(recipe: TypeRecipe, prefix: string): boolean {
+    const file = recipe.fields.media?.fields?.file
+    return Boolean(file?.url && file.contentType?.startsWith(prefix))
+}
+
+/** Modal on desktop, drawer below the lg breakpoint */
+const viewport = useViewport()
+const isDesktop = computed((): boolean => viewport.isGreaterOrEquals('lg'))
+
+/** Detail <-> URL sync (use slug; query param ?r=slug) */
 const openSlug = ref<string | null>(null)
 
-/** Called by <u-drawer @update:open> */
-function handleDrawerToggle(open: boolean, slug?: string) {
-    if (!slug) return
-    openSlug.value = open
-        ? slug
-        : openSlug.value === slug
-          ? null
-          : openSlug.value
-}
+const openRecipe = computed((): TypeRecipe | undefined =>
+    recipes.value?.find(
+        (recipe: TypeRecipe): boolean => recipe.fields.slug === openSlug.value
+    )
+)
+
+const detailOpen = computed<boolean>({
+    get: (): boolean => Boolean(openSlug.value && openRecipe.value),
+    set: (open: boolean): void => {
+        if (!open) openSlug.value = null
+    }
+})
 
 /** Keep query string in sync with the open drawer slug */
 watch(openSlug, async (slug) => {
@@ -267,12 +246,6 @@ watch([recipes, selectedCategory], () => {
     const list = recipes.value ?? []
     const exists = list.some((r) => r.fields.slug === openSlug.value)
     if (!exists) openSlug.value = null
-})
-
-/** Expose for template usage (optional if using <script setup>) */
-defineExpose({
-    handleDrawerToggle,
-    openSlug
 })
 </script>
 
