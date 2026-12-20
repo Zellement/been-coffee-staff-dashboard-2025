@@ -9,7 +9,7 @@ export interface TypeTableBookingFields {
     details?: EntryFieldTypes.RichText;
     telephone?: EntryFieldTypes.Symbol;
     email?: EntryFieldTypes.Symbol;
-    bookingType: EntryFieldTypes.Symbol<"Been & Brewed Afternoon Tea" | "Table">;
+    bookingType: EntryFieldTypes.Symbol<"Been & Brewed" | "Table">;
     hasGiftCard?: EntryFieldTypes.Boolean;
 }
 
