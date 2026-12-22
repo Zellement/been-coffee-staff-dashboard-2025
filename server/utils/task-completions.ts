@@ -7,9 +7,10 @@ import { getPayPeriodStartFrom } from '#shared/utils/payPeriod'
  * Contentful entries, so completing a task costs no Management API calls.
  *
  * To keep every card, store and form unchanged, Contentful responses for
- * completable entries get the latest Supabase completion laid over their
- * `lastCompleted` / `completedBy` fields. Where Supabase has nothing yet the
- * value already in Contentful is kept, so older completions still show.
+ * completable entries get the latest Supabase completion set as their
+ * `lastCompleted` / `completedBy` fields. Supabase is the only source: the
+ * Contentful fields stopped being written when completions moved here, and
+ * the completions only they held were copied over.
  *
  * The leaderboard's `taskHistory` is built from Supabase alone.
  */
@@ -43,16 +44,9 @@ type ContentfulResponse = {
     total?: number
 }
 
-const isNewer = (candidate: string, current: unknown): boolean => {
-    if (!current) return true
-    const currentTime = Date.parse(String(current))
-    return Number.isNaN(currentTime) || Date.parse(candidate) > currentTime
-}
-
 async function applyCompletions(
     event: H3Event,
     contentType: string,
-    params: Record<string, unknown>,
     data: ContentfulResponse
 ): Promise<ContentfulResponse> {
     const items = data.items ?? []
@@ -80,28 +74,19 @@ async function applyCompletions(
 
     const merged = items.map((item) => {
         const completion = item.sys?.id ? latest.get(item.sys.id) : undefined
-        if (
-            !completion ||
-            !isNewer(completion.completed_at, item.fields?.lastCompleted)
-        )
-            return item
 
         return {
             ...item,
             fields: {
                 ...item.fields,
-                lastCompleted: completion.completed_at,
-                completedBy: completion.completed_by ?? item.fields?.completedBy
+                lastCompleted: completion?.completed_at,
+                completedBy: completion?.completed_by ?? undefined
             }
         }
     })
 
-    // Single tasks are one-offs, queried with `lastCompleted[exists]=false`.
-    // Contentful can't see Supabase completions, so drop those here too
-    if (
-        contentType === 'singleTask' &&
-        String(params['fields.lastCompleted[exists]']) === 'false'
-    ) {
+    // Single tasks are one-offs: once completed they're never shown again
+    if (contentType === 'singleTask') {
         const open = merged.filter(
             (item): boolean => !latest.has(item.sys?.id ?? '')
         )
@@ -209,7 +194,6 @@ export async function withTaskCompletions<T>(
             return (await applyCompletions(
                 event,
                 contentType,
-                params,
                 data as ContentfulResponse
             )) as T
 
