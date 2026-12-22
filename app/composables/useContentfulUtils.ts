@@ -36,7 +36,8 @@ export const useContentfulUtils = () => {
         if (taskLocationId && taskLocationId !== activeLocation.value?.sys.id) {
             toast.add({
                 title: 'Sorry, task completion blocked',
-                description: 'This task belongs to a different location',
+                description:
+                    'This task is for a different location. Please refresh the page and try again.',
                 color: 'error'
             })
             return
