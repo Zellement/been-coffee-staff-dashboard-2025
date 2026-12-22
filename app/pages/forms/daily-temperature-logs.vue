@@ -83,9 +83,12 @@
 const locationsStore = useLocationsStore()
 
 const { completeTask } = useContentfulUtils()
-const toast = useToast()
 
-const task: Ref<TypeTaskInstance | null> = ref(null)
+// Temperature logs task; waits for the active location so it can't pick up
+// another shop's instance
+const task: Ref<TypeTaskInstance | null> = useLocationTaskInstance(
+    '4WsjOPDE3XSqUFUlLmF7PD'
+)
 const dailyTemperatureLogs = ref()
 
 const state = reactive({
@@ -108,27 +111,6 @@ const temperatureLoggingItemsBack: ComputedRef<TemperatureRepeaterItem[]> =
         return activeLocation.value?.fields?.temperatureLoggingItemsBack ?? []
     })
 
-const scriptURL: ComputedRef<string> = computed(() => {
-    return activeLocation.value.fields.googleSheetsScriptTemperatureLogs || ''
-})
-
-onMounted(async () => {
-    try {
-        const params = {
-            content_type: 'taskInstance',
-            'fields.location.sys.id': activeLocation.value?.sys?.id,
-            'fields.task.sys.contentType.sys.id': 'dailyTask',
-            'fields.task.sys.id': '4WsjOPDE3XSqUFUlLmF7PD'
-        }
-        const data = await $fetch('/api/contentful/fetch-entries', { params })
-        if (data?.items?.length) {
-            task.value = data.items[0] || null
-        }
-    } catch (error) {
-        console.error('Error fetching task instance:', error)
-    }
-})
-
 const submitToGoogleSheets = async () => {
     const formData = new FormData(dailyTemperatureLogs.value)
 
@@ -136,19 +118,18 @@ const submitToGoogleSheets = async () => {
     state.hasSent = false
     state.hasErrored = false
     try {
-        if (!scriptURL.value || typeof scriptURL.value !== 'string') {
-            toast.add({ title: 'Google Sheets script URL is not defined.' })
-            throw new Error('Google Sheets script URL is not defined.')
+        const locationId: string | undefined = activeLocation.value?.sys?.id
+        if (!locationId) {
+            throw new Error('No location selected')
         }
-        const response: any = await fetch(scriptURL.value, {
+
+        // Sent via the server: posting to Apps Script from the browser could
+        // report a failure after the row had already been written
+        await $fetch('/api/forms/google-sheets', {
             method: 'POST',
+            query: { form: 'temperatureLogs', locationId },
             body: formData
         })
-
-        if (!response.ok) {
-            toast.add({ title: 'Error sending data to Google Sheets.' })
-            throw new Error(`HTTP error! status: ${response.status}`)
-        }
 
         if (task.value) {
             await completeTask(task.value, 'dailyTasks')

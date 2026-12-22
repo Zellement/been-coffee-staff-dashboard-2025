@@ -100,10 +100,13 @@ import type { RadioGroupValue, RadioGroupItem } from '@nuxt/ui'
 const locationsStore = useLocationsStore()
 
 const { completeTask } = useContentfulUtils()
-const toast = useToast()
 const route = useRoute()
 
-const task: Ref<TypeTaskInstance | null> = ref(null)
+// Cashing up task; waits for the active location so it can't pick up
+// another shop's instance
+const task: Ref<TypeTaskInstance | null> = useLocationTaskInstance(
+    '1DfoZhwRNo3Q64VMD2UL4R'
+)
 const dailyCashBreakdown = ref()
 const statusAlert = ref<HTMLElement | null>(null)
 
@@ -143,27 +146,6 @@ const activeLocation: ComputedRef<TypeLocation | undefined> = computed(() => {
     return locationsStore.activeLocation
 })
 
-const scriptURL: ComputedRef<string> = computed(() => {
-    return activeLocation.value?.fields?.googleSheetsScriptCashBreakdown || ''
-})
-
-onMounted(async () => {
-    try {
-        const params = {
-            content_type: 'taskInstance',
-            'fields.location.sys.id': activeLocation.value?.sys?.id,
-            'fields.task.sys.contentType.sys.id': 'dailyTask',
-            'fields.task.sys.id': '1DfoZhwRNo3Q64VMD2UL4R'
-        }
-        const data = await $fetch('/api/contentful/fetch-entries', { params })
-        if (data?.items?.length) {
-            task.value = data.items[0] || null
-        }
-    } catch (error) {
-        console.error('Error fetching task instance:', error)
-    }
-})
-
 // Set once the sheet has accepted the data, so a retry after a later failure
 // (e.g. completing the Contentful task) doesn't send a duplicate row.
 const hasReachedSheet = ref(false)
@@ -188,21 +170,19 @@ const submitToGoogleSheets = async () => {
         //     throw new Error('Simulated failure (?fail=1)')
         // }
 
-        if (!scriptURL.value || typeof scriptURL.value !== 'string') {
-            toast.add({ title: 'Google Sheets script URL is not defined.' })
-            throw new Error('Google Sheets script URL is not defined.')
+        const locationId: string | undefined = activeLocation.value?.sys?.id
+        if (!locationId) {
+            throw new Error('No location selected')
         }
 
         if (!hasReachedSheet.value) {
-            const response: Response = await fetch(scriptURL.value, {
+            // Sent via the server: posting to Apps Script from the browser
+            // could report a failure after the row had already been written
+            await $fetch('/api/forms/google-sheets', {
                 method: 'POST',
+                query: { form: 'cashBreakdown', locationId },
                 body: formData
             })
-
-            if (!response.ok) {
-                toast.add({ title: 'Error sending data to Google Sheets.' })
-                throw new Error(`HTTP error! status: ${response.status}`)
-            }
 
             hasReachedSheet.value = true
         }
@@ -214,7 +194,8 @@ const submitToGoogleSheets = async () => {
         state.hasSent = true
     } catch (error: any) {
         state.hasErrored = true
-        state.errorMessage = error?.message || String(error)
+        state.errorMessage =
+            error?.data?.statusMessage || error?.message || String(error)
         console.error('Error!', state.errorMessage)
     } finally {
         state.isSending = false
