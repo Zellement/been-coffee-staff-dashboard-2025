@@ -29,6 +29,20 @@ export const useContentfulUtils = () => {
             }
         )
 
+        // Never tick off another shop's task, e.g. one loaded before the
+        // location was known or before a manager switched location
+        const taskLocationId: string | undefined =
+            task.fields?.location?.sys?.id
+        if (taskLocationId && taskLocationId !== activeLocation.value?.sys.id) {
+            toast.add({
+                title: 'Sorry, task completion blocked',
+                description:
+                    'This task is for a different location. Please refresh the page and try again.',
+                color: 'error'
+            })
+            return
+        }
+
         const scriptURL: ComputedRef<string> = computed(() => {
             return (
                 activeLocation.value.fields.googleSheetsScriptRoutineTasks || ''

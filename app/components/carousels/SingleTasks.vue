@@ -67,7 +67,6 @@ const { data } = useFetch('/api/contentful/fetch-entries', {
     params: computed(() => ({
         content_type: 'singleTask',
         'fields.location.sys.id': activeLocationId.value,
-        'fields.lastCompleted[exists]': false,
         include: 1
     }))
 })
