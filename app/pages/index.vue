@@ -9,6 +9,7 @@
         <!-- <keep-alive v-if="isDecember">
             <lazy-advent-calendar class="col-span-full" />
         </keep-alive> -->
+        <alert-been-and-brewed-tomorrow class="col-span-full" />
         <keep-alive><lazy-single-tasks class="col-span-full" /></keep-alive>
         <keep-alive><lazy-daily-tasks class="col-span-full" /></keep-alive>
         <keep-alive><lazy-routine-tasks class="col-span-full" /></keep-alive>

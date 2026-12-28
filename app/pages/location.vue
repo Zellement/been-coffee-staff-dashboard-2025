@@ -1,5 +1,6 @@
 <template>
     <div class="page grid grid-cols-12 gap-4">
+        <alert-been-and-brewed-tomorrow class="col-span-full" />
         <lazy-single-tasks class="col-span-full" />
         <lazy-shifts-carousel
             class="col-span-full mb-8"
