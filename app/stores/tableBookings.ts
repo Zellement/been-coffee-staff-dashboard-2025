@@ -28,6 +28,30 @@ export const useTableBookingsStore = defineStore('tableBookings', () => {
         )
     })
 
+    // "Been & Brewed Afternoon Tea" was the label before the rename; older bookings still hold it
+    const beenAndBrewedTomorrow: ComputedRef<TypeTableBooking[]> = computed(
+        (): TypeTableBooking[] => {
+            const tomorrow = new Date()
+            tomorrow.setDate(tomorrow.getDate() + 1)
+
+            return (
+                (allTableBookings.value as TypeTableBooking[] | null)?.filter(
+                    (booking: TypeTableBooking): boolean => {
+                        const bookingDate = new Date(booking.fields.dateTime)
+                        return (
+                            !!booking.fields.bookingType?.startsWith(
+                                'Been & Brewed'
+                            ) &&
+                            bookingDate.getDate() === tomorrow.getDate() &&
+                            bookingDate.getMonth() === tomorrow.getMonth() &&
+                            bookingDate.getFullYear() === tomorrow.getFullYear()
+                        )
+                    }
+                ) || []
+            )
+        }
+    )
+
     /**
      * Actions
      **/
@@ -37,6 +61,7 @@ export const useTableBookingsStore = defineStore('tableBookings', () => {
      **/
     return {
         allTableBookings,
-        tableBookingsForToday
+        tableBookingsForToday,
+        beenAndBrewedTomorrow
     }
 })
